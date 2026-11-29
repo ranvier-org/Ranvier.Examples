@@ -4,6 +4,7 @@ open System
 open System.Threading
 open System.Threading.Tasks
 open Ranvier
+open Ranvier.CE
 open Ranvier.Query
 open Ranvier.Examples.CSharp.Support
 
@@ -18,6 +19,8 @@ type private TicketEditor =
 /// <param name="graph">The caller-owned graph, accessed on its owning thread.</param>
 /// <param name="service">The asynchronous ticket transport.</param>
 type SupportDesk(graph: Graph, service: ITicketService) =
+    let lifetime = new CancellationTokenSource ()
+    let sessionToken = lifetime.Token
     let mutable disposed = false
 
     let root, client, searchText, admitted, currentQueue, lastQueue, editor, saving, message, receipt, repair =
@@ -41,28 +44,6 @@ type SupportDesk(graph: Graph, service: ITicketService) =
 
     let details = client.Define (fun (id: int) token -> service.GetAsync (id, token))
     let mutable queueKey = None
-
-    let post action =
-        let completed =
-            TaskCompletionSource<_> (TaskCreationOptions.RunContinuationsAsynchronously)
-
-        if disposed then
-            completed.TrySetCanceled () |> ignore
-        else
-            try
-                graph.Dispatch (fun () ->
-                    if disposed then
-                        completed.TrySetCanceled () |> ignore
-                    else
-                        try
-                            completed.TrySetResult (graph.Run action)
-                            |> ignore
-                        with error ->
-                            completed.TrySetException (error) |> ignore)
-            with error ->
-                completed.TrySetException (error) |> ignore
-
-        completed.Task
 
     let search term =
         if disposed then
@@ -283,7 +264,13 @@ type SupportDesk(graph: Graph, service: ITicketService) =
 
         task {
             do! Task.WhenAll (detailTask, queueTask)
-            let! _ = post (fun () -> repair.Value <- false)
+
+            do!
+                dispatch graph {
+                    cancellation sessionToken
+                    repair.Value <- false
+                }
+
             return ()
         }
 
@@ -333,45 +320,53 @@ type SupportDesk(graph: Graph, service: ITicketService) =
                     let! outcome = mutation
 
                     let! accepted =
-                        post (fun () ->
+                        dispatch graph {
+                            cancellation sessionToken
                             saving.Value <- false
 
-                            match outcome with
-                            | MutationOutcome.Applied saved ->
-                                receipt.Value <- Some saved
-                                message.Value <- sprintf "Saved #%d version %d" saved.Id saved.Version
+                            return
+                                match outcome with
+                                | MutationOutcome.Applied saved ->
+                                    receipt.Value <- Some saved
+                                    message.Value <- sprintf "Saved #%d version %d" saved.Id saved.Version
 
-                                if not selected.Owner.IsDisposed then
-                                    batch (fun () ->
-                                        selected.Version.Value <- saved.Version
+                                    if not selected.Owner.IsDisposed then
+                                        batched {
+                                            selected.Version.Value <- saved.Version
 
-                                        if selected.Notes.Value = captured.Notes then
-                                            selected.Notes.Reset ()
+                                            if selected.Notes.Value = captured.Notes then
+                                                selected.Notes.Reset ()
 
-                                        if selected.State.Value = captured.State then
-                                            selected.State.Reset ())
+                                            if selected.State.Value = captured.State then
+                                                selected.State.Reset ()
+                                        }
 
-                                true
-                            | MutationOutcome.RequestFailed error ->
-                                message.Value <- error.Message
-                                false
-                            | MutationOutcome.ReconciliationFailed (saved, error) ->
-                                receipt.Value <- Some saved
-                                repair.Value <- true
+                                    true
+                                | MutationOutcome.RequestFailed error ->
+                                    message.Value <- error.Message
+                                    false
+                                | MutationOutcome.ReconciliationFailed (saved, error) ->
+                                    receipt.Value <- Some saved
+                                    repair.Value <- true
 
-                                message.Value <-
-                                    "Saved on server. Refresh to repair local state: "
-                                    + error.Message
+                                    message.Value <-
+                                        "Saved on server. Refresh to repair local state: "
+                                        + error.Message
 
-                                false)
+                                    false
+                        }
 
                     if accepted then
                         try
                             let! refresh =
-                                post (fun () ->
-                                    match currentQueue.Value with
-                                    | Some lease -> lease.EnsureAsync ()
-                                    | None -> Task.FromResult [||])
+                                dispatch graph {
+                                    cancellation sessionToken
+
+                                    return
+                                        match currentQueue.Value with
+                                        | Some lease -> lease.EnsureAsync ()
+                                        | None -> Task.FromResult [||]
+                                }
 
                             let! _ = refresh
                             ()
@@ -380,10 +375,12 @@ type SupportDesk(graph: Graph, service: ITicketService) =
 
                     return accepted
                 with error ->
-                    let! _ =
-                        post (fun () ->
+                    do!
+                        dispatch graph {
+                            cancellation sessionToken
                             saving.Value <- false
-                            message.Value <- error.Message)
+                            message.Value <- error.Message
+                        }
 
                     return false
             }
@@ -395,6 +392,8 @@ type SupportDesk(graph: Graph, service: ITicketService) =
     member _.Dispose() =
         if not disposed then
             disposed <- true
+            lifetime.Cancel ()
+            lifetime.Dispose ()
             root.Dispose ()
 
     interface IDisposable with

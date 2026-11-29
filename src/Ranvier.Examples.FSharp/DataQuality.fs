@@ -7,6 +7,7 @@ open System.Threading
 open System.Threading.Tasks
 open Microsoft.VisualBasic.FileIO
 open Ranvier
+open Ranvier.CE
 
 /// <summary>One source CSV row before local edits.</summary>
 type MeasurementRecord =
@@ -170,6 +171,8 @@ type MeasurementRow(graph: Graph, initial: MeasurementRecord) =
 /// <param name="graph">Caller-owned graph used on its owning thread.</param>
 /// <param name="lookup">Asynchronous selected-station calibration lookup; superseded results are retired.</param>
 type DataQualityModel(graph: Graph, lookup: Func<string, CancellationToken, Task<string>>) =
+    let lifetime = new CancellationTokenSource ()
+    let sessionToken = lifetime.Token
     let mutable disposed = false
     let mutable loadVersion = 0
     let mutable pendingLoad = new CancellationTokenSource ()
@@ -245,27 +248,6 @@ type DataQualityModel(graph: Graph, lookup: Func<string, CancellationToken, Task
                         request.Value)
 
                 visible, captions, invalid, valid, edited, sum, mean, summary, calibration))
-
-    let post action =
-        let doneTask =
-            TaskCompletionSource<_> (TaskCreationOptions.RunContinuationsAsynchronously)
-
-        if disposed then
-            doneTask.TrySetCanceled () |> ignore
-        else
-            try
-                graph.Dispatch (fun () ->
-                    if disposed then
-                        doneTask.TrySetCanceled () |> ignore
-                    else
-                        try
-                            doneTask.TrySetResult (graph.Run action) |> ignore
-                        with error ->
-                            doneTask.TrySetException (error) |> ignore)
-            with error ->
-                doneTask.TrySetException (error) |> ignore
-
-        doneTask.Task
 
     let parse (file: string) (token: CancellationToken) =
         use parser = new TextFieldParser (file)
@@ -369,12 +351,12 @@ type DataQualityModel(graph: Graph, lookup: Func<string, CancellationToken, Task
             try
                 let! imported = Task.Run ((fun () -> parse file token), token)
 
-                let! _ =
-                    post (fun () ->
-                        token.ThrowIfCancellationRequested ()
+                do!
+                    dispatch graph {
+                        cancellation token
 
                         if version = loadVersion then
-                            batch (fun () ->
+                            batched {
                                 let ids = imported |> Array.map _.Id |> Set.ofArray
 
                                 for id in rows.Rows.Keys do
@@ -396,17 +378,19 @@ type DataQualityModel(graph: Graph, lookup: Func<string, CancellationToken, Task
                                         rows.AddOrUpdate row
 
                                 path.Value <- Path.GetFullPath file
-                                status.Value <- sprintf "Loaded %d rows from %s" imported.Length (Path.GetFileName file)))
+                                status.Value <- sprintf "Loaded %d rows from %s" imported.Length (Path.GetFileName file)
+                            }
+                    }
 
                 return ()
             with error ->
-                if not disposed then
-                    let! _ =
-                        post (fun () ->
-                            if version = loadVersion then
-                                status.Value <- "Import failed: " + error.Message)
+                do!
+                    dispatch graph {
+                        cancellation token
 
-                    ()
+                        if version = loadVersion then
+                            status.Value <- "Import failed: " + error.Message
+                    }
 
                 return raise error
         }
@@ -477,7 +461,13 @@ type DataQualityModel(graph: Graph, lookup: Func<string, CancellationToken, Task
 
             task {
                 do! File.WriteAllTextAsync (destination, content)
-                let! _ = post (fun () -> status.Value <- sprintf "Exported %d rows to %s" lines.Length destination)
+
+                do!
+                    dispatch graph {
+                        cancellation sessionToken
+                        status.Value <- sprintf "Exported %d rows to %s" lines.Length destination
+                    }
+
                 return ()
             }
             :> Task
@@ -497,6 +487,8 @@ type DataQualityModel(graph: Graph, lookup: Func<string, CancellationToken, Task
     member _.Dispose() =
         if not disposed then
             disposed <- true
+            lifetime.Cancel ()
+            lifetime.Dispose ()
             pendingLoad.Cancel ()
             pendingLoad.Dispose ()
             root.Dispose ()

@@ -35,6 +35,44 @@ internal sealed class ControlledTicketService : ITicketService
 
 public sealed class SupportDeskTests
 {
+    private sealed class RefreshContext : SynchronizationContext
+    {
+        internal TaskCompletionSource<Action> Continuation { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override void Post(SendOrPostCallback callback, object? state) => Continuation.SetResult(() => callback(state));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DisposalSettlesRefreshWaitingForGraphDispatch(bool disposeGraph)
+    {
+        using var graph = new Graph(GraphOptions.Default.WithDispatcher(new ManualDispatcher()));
+        var service = new ControlledTicketService();
+        using var desk = new SupportDesk(graph, service);
+        var search = new TaskCompletionSource<TicketRecord[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Search = _ => search.Task;
+        var context = new RefreshContext();
+        var previous = SynchronizationContext.Current;
+        Task refresh;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+            refresh = desk.RefreshAsync();
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+
+        search.SetResult([service.Ticket]);
+        var resume = GraphTasks.Complete(graph, context.Continuation.Task);
+        Task.Run(resume, TestContext.Current.CancellationToken);
+        Assert.True(SpinWait.SpinUntil(() => graph.PendingWork > 0, TimeSpan.FromSeconds(5)));
+        if (disposeGraph) graph.Dispose();
+        else desk.Dispose();
+
+        Assert.True(SpinWait.SpinUntil(() => refresh.IsCompleted, TimeSpan.FromSeconds(5)));
+        if (disposeGraph) Assert.IsType<ObjectDisposedException>(refresh.Exception?.InnerException);
+        else Assert.True(refresh.IsCanceled);
+    }
+
     [Fact]
     public void RefreshPreservesDraftAndExposesChangedBaseline()
     {

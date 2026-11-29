@@ -2,6 +2,7 @@ namespace Ranvier.Examples.FSharp
 
 open System
 open Ranvier
+open Ranvier.CE
 open Ranvier.Elmish
 
 /// <summary>An imported expense claim in the fixture's single currency.</summary>
@@ -252,12 +253,13 @@ type ExpenseReview(graph: Graph, load: Func<CancellationToken, Task<ExpenseClaim
             then
                 raise (InvalidDataException ("Claims need unique positive IDs, employee, purpose and an amount between 0 and 1000000."))
 
-    let command effect (dispatch: ExpenseMsg -> unit) =
+    let command effect (send: ExpenseMsg -> unit) =
         let publish msg =
             if not disposed then
-                graph.Dispatch (fun () ->
+                dispatch graph {
                     if not disposed then
-                        dispatch msg)
+                        send msg
+                }
 
         let work =
             task {
