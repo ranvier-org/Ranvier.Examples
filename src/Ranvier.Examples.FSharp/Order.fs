@@ -3,6 +3,7 @@ namespace Ranvier.Examples.FSharp
 open System
 open System.Globalization
 open Ranvier
+open Ranvier.CE
 
 /// <summary>A submitted order whose amounts remain fixed after later edits.</summary>
 type OrderConfirmation =
@@ -31,110 +32,155 @@ type OrderModel(graph: Graph) =
          canSubmit,
          summary,
          confirmation) =
-        graph.Run (fun () ->
-            createRoot (fun owner ->
-                let quantity = createSignal 2
-                let price = createSignal 25m
-                let percent = createSignal 0m
-                let delivery = createSignal false
-                let address = createSignal ""
-                let confirmation: Signal<OrderConfirmation option> = createSignal None
+        graph {
+            return
+                root {
+                    let! owner = root.owner
+                    let quantity = signal { return 2 }
+                    let price = signal { return 25m }
+                    let percent = signal { return 0m }
+                    let delivery = signal { return false }
+                    let address = signal { return "" }
+                    let confirmation: Signal<OrderConfirmation option> = signal { return None }
 
-                let addressError =
-                    createMemo (fun _ ->
-                        if
-                            delivery.Value
-                            && String.IsNullOrWhiteSpace address.Value
-                        then
-                            Some "Enter a delivery address."
-                        else
-                            None)
+                    let addressError =
+                        memo {
+                            let! needsAddress = delivery
 
-                let errors =
-                    createMemo (fun _ ->
-                        [ if quantity.Value < 1 || quantity.Value > 1000 then
-                              "Quantity", "Quantity must be between 1 and 1000."
-                          if price.Value < 0.01m || price.Value > 10000m then
-                              "UnitPrice", "Unit price must be between 0.01 and 10000."
-                          if percent.Value < 0m || percent.Value > 50m then
-                              "DiscountPercent", "Discount must be between 0 and 50 percent."
-                          match addressError.Value with
-                          | Some message -> "Address", message
-                          | None -> () ])
+                            if needsAddress then
+                                let! location = address
 
-                let subtotal =
-                    createMemo (fun _ ->
-                        let q, p = quantity.Value, price.Value
+                                return
+                                    if String.IsNullOrWhiteSpace location then
+                                        Some "Enter a delivery address."
+                                    else
+                                        None
+                            else
+                                return None
+                        }
 
-                        if q >= 1 && q <= 1000 && p >= 0.01m && p <= 10000m then
-                            decimal q * p
-                        else
-                            0m)
+                    let errors =
+                        memo {
+                            let! units = quantity
+                            and! unitPrice = price
+                            and! discountPercent = percent
+                            and! addressMessage = addressError
 
-                let discount =
-                    createMemo (fun _ ->
-                        let d = percent.Value
+                            return
+                                [ if units < 1 || units > 1000 then
+                                      "Quantity", "Quantity must be between 1 and 1000."
+                                  if unitPrice < 0.01m || unitPrice > 10000m then
+                                      "UnitPrice", "Unit price must be between 0.01 and 10000."
+                                  if discountPercent < 0m || discountPercent > 50m then
+                                      "DiscountPercent", "Discount must be between 0 and 50 percent."
+                                  match addressMessage with
+                                  | Some message -> "Address", message
+                                  | None -> () ]
+                        }
 
-                        if d >= 0m && d <= 50m then
-                            Decimal.Round (subtotal.Value * d / 100m, 2, MidpointRounding.AwayFromZero)
-                        else
-                            0m)
+                    let subtotal =
+                        memo {
+                            let! units = quantity
+                            and! unitPrice = price
 
-                let deliveryCost =
-                    createMemo (fun _ ->
-                        if
-                            delivery.Value
-                            && subtotal.Value - discount.Value < 100m
-                        then
-                            7.50m
-                        else
-                            0m)
+                            return
+                                if
+                                    units >= 1
+                                    && units <= 1000
+                                    && unitPrice >= 0.01m
+                                    && unitPrice <= 10000m
+                                then
+                                    decimal units * unitPrice
+                                else
+                                    0m
+                        }
 
-                let canSubmit = createMemo (fun _ -> List.isEmpty errors.Value)
+                    let discount =
+                        memo {
+                            let! d = percent
 
-                let total =
-                    createMemo (fun _ ->
-                        if canSubmit.Value then
-                            Some (
-                                subtotal.Value - discount.Value
-                                + deliveryCost.Value
-                            )
-                        else
-                            None)
+                            if d >= 0m && d <= 50m then
+                                let! amount = subtotal
+                                return Decimal.Round (amount * d / 100m, 2, MidpointRounding.AwayFromZero)
+                            else
+                                return 0m
+                        }
 
-                let summary =
-                    createMemo (fun _ ->
-                        let amount =
-                            match total.Value with
-                            | Some value -> value.ToString ("F2", CultureInfo.InvariantCulture)
-                            | None -> "unavailable"
+                    let deliveryCost =
+                        memo {
+                            let! ships = delivery
 
-                        let messages = errors.Value |> List.map snd |> String.concat " "
+                            if ships then
+                                let! gross = subtotal
+                                and! saving = discount
+                                return if gross - saving < 100m then 7.50m else 0m
+                            else
+                                return 0m
+                        }
 
-                        (sprintf
-                            "Quantity %d; unit price %s; discount %M%%; total %s. %s"
-                            quantity.Value
-                            (price.Value.ToString ("F2", CultureInfo.InvariantCulture))
-                            percent.Value
-                            amount
-                            messages)
-                            .Trim ())
+                    let canSubmit =
+                        memo {
+                            let! messages = errors
+                            return List.isEmpty messages
+                        }
 
-                owner,
-                quantity,
-                price,
-                percent,
-                delivery,
-                address,
-                addressError,
-                errors,
-                subtotal,
-                discount,
-                deliveryCost,
-                total,
-                canSubmit,
-                summary,
-                confirmation))
+                    let total =
+                        memo {
+                            let! valid = canSubmit
+
+                            if valid then
+                                let! gross = subtotal
+                                and! saving = discount
+                                and! shipping = deliveryCost
+                                return Some (gross - saving + shipping)
+                            else
+                                return None
+                        }
+
+                    let summary =
+                        memo {
+                            let! payable = total
+                            and! validation = errors
+                            and! units = quantity
+                            and! unitPrice = price
+                            and! discountPercent = percent
+
+                            let amount =
+                                match payable with
+                                | Some value -> value.ToString ("F2", CultureInfo.InvariantCulture)
+                                | None -> "unavailable"
+
+                            let messages = validation |> List.map snd |> String.concat " "
+
+                            return
+                                (sprintf
+                                    "Quantity %d; unit price %s; discount %M%%; total %s. %s"
+                                    units
+                                    (unitPrice.ToString ("F2", CultureInfo.InvariantCulture))
+                                    discountPercent
+                                    amount
+                                    messages)
+                                    .Trim ()
+                        }
+
+                    return
+                        (owner,
+                         quantity,
+                         price,
+                         percent,
+                         delivery,
+                         address,
+                         addressError,
+                         errors,
+                         subtotal,
+                         discount,
+                         deliveryCost,
+                         total,
+                         canSubmit,
+                         summary,
+                         confirmation)
+                }
+        }
 
     /// <summary>Quantity accepted in the inclusive range 1 through 1000.</summary>
     member _.Quantity = quantity
@@ -167,20 +213,22 @@ type OrderModel(graph: Graph) =
 
     /// <summary>Restores default inputs and clears the confirmation in one batch.</summary>
     member _.Reset() =
-        graph.Run (fun () ->
-            batch (fun () ->
+        graph {
+            batched {
                 quantity.Value <- 2
                 unitPrice.Value <- 25m
                 percent.Value <- 0m
                 delivery.Value <- false
                 address.Value <- ""
-                confirmation.Value <- None))
+                confirmation.Value <- None
+            }
+        }
 
     /// <summary>Captures the current valid order; returns false and retains the confirmation for invalid inputs.</summary>
     member _.Submit() =
-        graph.Run (fun () ->
+        graph {
             match total.Value with
-            | None -> false
+            | None -> return false
             | Some amount ->
                 confirmation.Value <-
                     Some
@@ -191,21 +239,26 @@ type OrderModel(graph: Graph) =
                           Address = if delivery.Value then address.Value else ""
                           Total = amount }
 
-                true)
+                return true
+        }
 
     /// <summary>Delivers the current summary and each settled change until the subscription or model is disposed.</summary>
     member _.ObserveSummary(callback: string -> unit) : IDisposable =
         if owner.IsDisposed then
             raise (ObjectDisposedException (nameof OrderModel))
 
-        graph.Run (fun () ->
+        graph {
             let observer =
-                createRoot (fun child ->
-                    createEffect (fun () -> callback summary.Value)
-                    child)
+                root {
+                    effect {
+                        let! text = summary
+                        callback text
+                    }
+                }
 
             owner.Attach observer
-            observer :> IDisposable)
+            return observer :> IDisposable
+        }
 
     /// <summary>Releases the model scope and its observers; repeated calls are safe.</summary>
     member _.Dispose() =

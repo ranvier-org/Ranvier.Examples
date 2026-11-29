@@ -21,6 +21,20 @@ public sealed class DataQualityTests
         File.Delete(path);
     }
 
+    [Fact]
+    public void InvalidImportPublishesItsErrorAndFaultsWithTheParseException()
+    {
+        string path = Input("1,,9,C,true\n");
+        try
+        {
+            using var graph = new Graph();
+            using var data = new DataQualityModel(graph, Calibration);
+            var error = Assert.Throws<InvalidDataException>(() => GraphTasks.Complete(graph, (Task)data.LoadAsync(path)));
+            Assert.Equal("Import failed: " + error.Message, data.Status);
+        }
+        finally { File.Delete(path); }
+    }
+
     private static string Input(string rows)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "data-tests", Guid.NewGuid() + ".csv");

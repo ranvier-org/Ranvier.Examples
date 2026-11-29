@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using Ranvier;
@@ -25,14 +24,14 @@ public sealed class FileJobMonitor : IDisposable
     private readonly Dictionary<int, CancellationTokenSource> cancellation = [];
     private readonly List<Task> tasks = [];
     private readonly List<JobTerminalEvent> terminal = [];
-    private readonly ConcurrentDictionary<int, TaskCompletionSource> publications = [];
+    private readonly CancellationTokenSource lifetime = new();
     private readonly Signal<string> filter;
     private readonly Signal<int> selection;
     private readonly Memo<int> succeeded, failed, cancelled, running;
     private readonly Memo<long> bytes;
     private readonly Memo<string> detail;
     private readonly Timed<string> progress;
-    private int nextId, publicationId, activeWorkers, peakWorkers;
+    private int nextId, activeWorkers, peakWorkers;
     private volatile bool disposed;
 
     public FileJobMonitor(Graph graph, int concurrency = 2)
@@ -132,27 +131,19 @@ public sealed class FileJobMonitor : IDisposable
         Start(id);
     }
 
-    private Task PublishAsync(Action update)
+    private async Task PublishAsync(Action update)
     {
-        if (disposed) return Task.CompletedTask;
-        int id = Interlocked.Increment(ref publicationId);
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        publications[id] = completion;
-        if (disposed) completion.TrySetResult();
-        else
+        try
         {
-            try
+            await graph.DispatchAsync(() =>
             {
-                graph.Dispatch(() =>
-                {
-                    try { if (!disposed) { using var active = graph.Activate(); update(); } completion.TrySetResult(); }
-                    catch (Exception error) { completion.TrySetException(error); }
-                    finally { publications.TryRemove(id, out _); }
-                });
-            }
-            catch (ObjectDisposedException) { completion.TrySetResult(); publications.TryRemove(id, out _); }
+                using var active = graph.Activate();
+                update();
+                return true;
+            }, lifetime.Token).ConfigureAwait(false);
         }
-        return completion.Task;
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (graph.Root.IsDisposed) { }
     }
 
     private async Task ProcessAsync(FileJob original, CancellationToken token)
@@ -207,11 +198,12 @@ public sealed class FileJobMonitor : IDisposable
         if (disposed) return;
         disposed = true;
         foreach (var source in cancellation.Values) source.Cancel();
-        foreach (var completion in publications.Values) completion.TrySetResult();
+        lifetime.Cancel();
         owner.Dispose();
         _ = Completion.ContinueWith(_ =>
         {
             foreach (var source in cancellation.Values) source.Dispose();
+            lifetime.Dispose();
             slots.Dispose();
         }, TaskScheduler.Default);
     }

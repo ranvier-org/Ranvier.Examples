@@ -92,4 +92,24 @@ public sealed class FileJobMonitorTests
         Assert.True(jobs.IsDisposed);
         File.Delete(path);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DisposalSettlesQueuedPublicationWithoutPumping(bool disposeGraph)
+    {
+        using var graph = new Graph(GraphOptions.Default.WithDispatcher(new ManualDispatcher()));
+        using var active = graph.Activate();
+        using var jobs = new FileJobMonitor(graph, 1);
+        jobs.Queue([Path.Combine(AppContext.BaseDirectory, Guid.NewGuid() + ".missing")]);
+        Assert.True(SpinWait.SpinUntil(() => graph.PendingWork > 0, TimeSpan.FromSeconds(5)));
+
+        if (disposeGraph) graph.Dispose();
+        else jobs.Dispose();
+
+        var completion = jobs.Completion;
+        Assert.True(SpinWait.SpinUntil(() => completion.IsCompleted, TimeSpan.FromSeconds(5)));
+        Assert.Equal(TaskStatus.RanToCompletion, completion.Status);
+        Assert.Empty(jobs.TerminalEvents);
+    }
 }
