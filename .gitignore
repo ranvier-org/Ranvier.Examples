@@ -15,3 +15,5 @@ riderModule.iml
 /docs/output/
 /.superpowers/
 .SageFs/
+
+.artifacts/build/

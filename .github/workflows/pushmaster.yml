@@ -22,25 +22,27 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - name: Cache native Build runner
+        uses: actions/cache@v6
+        with:
+          path: .artifacts/build
+          key: native-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Build/**', '!Build/**/bin/**', '!Build/**/obj/**', '!Build/**/__pycache__/**', 'Directory.Build.props', 'Directory.Build.targets', 'global.json', '[Nn][Uu][Gg][Ee][Tt].[Cc][Oo][Nn][Ff][Ii][Gg]') }}
       - name: Restore tools
-        run: dotnet tool restore
+        run: ./build.sh tools
       - name: Check formatting
-        run: dotnet fsi build.fsx -- format --dry-format
+        run: ./build.sh format --dry-format
       - name: Build all applications
-        run: dotnet fsi build.fsx -- build --quick
+        run: ./build.sh build --quick
       - name: Test models, bindings and desktop windows
-        run: dotnet fsi build.fsx -- test --quick
+        run: ./build.sh test --quick
       - name: Run console scenarios
         run: |
-          dotnet fsi build.fsx -- run-fsharp-console
-          dotnet fsi build.fsx -- run-csharp-console
-          dotnet fsi build.fsx -- run-data-console
-          dotnet fsi build.fsx -- run-elmish-console
-          dotnet run --no-build -c Release --project src/Ranvier.Examples.FSharp.Console -- intro
-          dotnet run --no-build -c Release --project src/Ranvier.Examples.CSharp.Console -- intro
+          ./build.sh run-fsharp-console
+          ./build.sh run-csharp-console
+          ./build.sh run-data-console
+          ./build.sh run-elmish-console
+          ./build.sh verify-intros
       - name: Verify production shop capture and traced replay
-        run: python3 tools/verify-shop-replay.py
+        run: ./build.sh verify-shop-replay
       - name: Verify dependency sources are unchanged
-        run: |
-          test -z "$(git -C external/Ranvier status --porcelain)"
-          git submodule status
+        run: ./build.sh verify-dependencies

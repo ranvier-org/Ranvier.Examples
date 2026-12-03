@@ -2,3 +2,4 @@
 *.fs text eol=crlf
 *.fsx text eol=crlf
 *.cs text eol=crlf
+build.sh text eol=lf

@@ -7,7 +7,7 @@ If it is not setup in your environment, ask your USER for permission to set it u
 
 For `///` XML documentation comments, read the `fsharp-xml-docs` skill
 (`.claude/skills/fsharp-xml-docs/SKILL.md`) before writing, reviewing or fixing them. It covers the
-tag set and ships an audit script (`scripts/audit.fsx`) for FS3390 and convention checks.
+tag set and provides the `xml-doc-audit` command for FS3390 and convention checks.
 
 ## F# semantics — use `fslangmcp`, not grep
 
@@ -138,3 +138,7 @@ String.concat "\n" failures;;
 - When the REPL fails for a reason outside your code, report the tool, the input and the exact
   error, then use `dotnet` for that one step.
 - Ask your USER before stopping, restarting or reinstalling the SageFs daemon.
+
+## Repository commands
+
+Use ./build.sh on POSIX or ./build.cmd on Windows for build, test, format and verification.
