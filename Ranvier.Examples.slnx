@@ -9,7 +9,7 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/Build/">
-    <File Path="build.fsx" />
+    <Project Path="Build/Build.fsproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Ranvier.Examples.ShopReplay/Ranvier.Examples.ShopReplay.fsproj" />

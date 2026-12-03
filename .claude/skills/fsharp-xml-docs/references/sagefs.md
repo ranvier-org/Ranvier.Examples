@@ -9,7 +9,7 @@ let fcs =
     |> Array.find (fun a -> a.GetName().Name = "FSharp.Compiler.Service")
 fcs.Location;;
 // #r the printed path, then:
-#load "<skill dir>/scripts/XmlDocAudit.fsx";;
+#load "<repository root>/tools/XmlDocAudit/Checks.fs";;
 XmlDocAudit.audit true [ @"<path>" ] |> XmlDocAudit.report;;
 XmlDocAudit.docListing @"<file>";;                  // what --docs prints
 XmlDocAudit.codeChanges @"<original>" @"<edited>";; // what --against adds

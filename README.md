@@ -12,13 +12,14 @@ Both desktop launchers open the same four-tab workbench. The core examples use i
 
 ## Setup
 
-Install the .NET 10 SDK. Clone recursively, then build from the repository directory:
+Install the .NET 10 SDK, Python 3 and the NativeAOT platform toolchain. Clone recursively, then
+build from the repository directory. Use `./build.cmd` on Windows or `./build.sh` on POSIX.
 
 ```shell
 git clone --recurse-submodules https://github.com/shayanhabibi/Ranvier.Examples.git
 cd Ranvier.Examples
-dotnet fsi build.fsx -- build
-dotnet fsi build.fsx -- test
+./build.sh build
+./build.sh test
 ```
 
 After an ordinary clone, run `git submodule update --init --recursive`. Open [Ranvier.Examples.slnx](Ranvier.Examples.slnx) in Rider or another .NET IDE.
@@ -29,20 +30,20 @@ Ranvier is a source dependency at `external/Ranvier`, pinned to **c1d03ddc6ba0aa
 
 ```shell
 # Either launcher opens all four workflows
-dotnet fsi build.fsx -- run-fsharp-desktop
-dotnet fsi build.fsx -- run-csharp-desktop
+./build.sh run-fsharp-desktop
+./build.sh run-csharp-desktop
 
 # Real HTTP ticket scenario
-dotnet fsi build.fsx -- run-fsharp-console
+./build.sh run-fsharp-console
 
 # Real file hashing, failure and retry
-dotnet fsi build.fsx -- run-csharp-console
+./build.sh run-csharp-console
 
 # CSV repair and export
-dotnet fsi build.fsx -- run-data-console
+./build.sh run-data-console
 
 # Elmish review, undo/redo and JSON report
-dotnet fsi build.fsx -- run-elmish-console
+./build.sh run-elmish-console
 ```
 
 Console scenarios verify their outcomes and fail on unexpected behavior. The support console uses an isolated temporary ticket store; the data console writes `repaired.csv` beside its executable. File hashing reads inputs without modifying them.
@@ -78,9 +79,9 @@ Their [introductory walkthrough](docs/walkthrough.md) covers signals, conditiona
 ## Verify
 
 ```shell
-dotnet fsi build.fsx -- build
-dotnet fsi build.fsx -- test
-dotnet fsi build.fsx -- format --dry-format
+./build.sh build
+./build.sh test
+./build.sh format --dry-format
 ```
 
 Release is the build CLI default; `--quick` skips restore. Formatting covers owned F#/C# files and excludes submodule/generated sources.

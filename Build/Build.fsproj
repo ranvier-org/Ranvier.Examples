@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Repository.Build</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <OtherFlags>$(OtherFlags) --reflectionfree</OtherFlags>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Replay.fs" />
+    <Compile Include="Program.fs" />
+    <PackageReference Include="Ranvier.Build" Version="0.2.2" />
+    <PackageReference Include="Ranvier.Build.Recipes" Version="0.2.2" />
+    <PackageReference Include="Ranvier.Build.Tui" Version="0.2.2" />
+  </ItemGroup>
+</Project>

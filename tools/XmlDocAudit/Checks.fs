@@ -1,5 +1,4 @@
-// XML-doc audit for F# sources. Requires FSharp.Compiler.Service to be referenced before `#load`:
-// `audit.fsx` does that for `dotnet fsi`; SKILL.md shows the SageFs form.
+module XmlDocAudit
 
 open System
 open System.IO

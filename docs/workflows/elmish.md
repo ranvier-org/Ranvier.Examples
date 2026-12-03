@@ -3,7 +3,7 @@
 Open either desktop app and select **Expense review / Elmish**, or run:
 
 ```shell
-dotnet fsi build.fsx -- run-elmish-console
+./build.sh run-elmish-console
 ```
 
 The workflow imports three expense claims from JSON. Approve Ada's train journey, select Grace's lunch and try approval: a missing receipt prevents it. Enter a rejection reason and reject instead. Undo and redo decision changes, then save the report. The sample uses one fixture currency.

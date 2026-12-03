@@ -98,7 +98,7 @@ uses Ranvier's `JournalReplayedFailure`, rather than reconstructing the original
 ## Verify the whole path
 
 ```shell
-python tools/verify-shop-replay.py
+./build.sh verify-shop-replay
 ```
 
 The check builds both variants, captures to disk, launches three independent replay processes and compares

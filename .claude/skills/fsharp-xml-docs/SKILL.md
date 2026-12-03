@@ -26,8 +26,8 @@ skill directory.
 **First turn after reading this file.** Send one message holding all of these in parallel, since
 none depends on another: Read the references for your task. Write or fix: Read each input file,
 and `mkdir -p` + `cp` it to its output path when the result goes elsewhere (`cp` keeps BOM and
-CRLF; do not check them with `file`). Fix: also run `audit.fsx --compiler` on the inputs. Audit:
-run `audit.fsx --compiler` and Read the sources and any `<include>`d xmldoc file (see Auditing
+CRLF; do not check them with `file`). Fix: also run `./build.sh xml-doc-audit --compiler` on the inputs. Audit:
+run `./build.sh xml-doc-audit --compiler` and Read the sources and any `<include>`d xmldoc file (see Auditing
 for large scopes). The next turn should be edits or the report.
 
 ## Shape
@@ -184,10 +184,10 @@ With a SageFs session, load the audit in-process instead (sub-second re-runs): s
 `references/sagefs.md`. Otherwise use the CLI (`<skill dir>` is the directory holding this file):
 
 ```shell
-dotnet fsi <skill dir>/scripts/audit.fsx --compiler <file-or-dir>...
-dotnet fsi <skill dir>/scripts/audit.fsx --check <file-or-dir>...   # exit 1 on any finding
-dotnet fsi <skill dir>/scripts/audit.fsx --docs <file-or-dir>...    # list docs with their declarations
-dotnet fsi <skill dir>/scripts/audit.fsx --compiler --against <original> <edited>
+./build.sh xml-doc-audit --compiler <file-or-dir>...
+./build.sh xml-doc-audit --check <file-or-dir>...   # exit 1 on any finding
+./build.sh xml-doc-audit --docs <file-or-dir>...    # list docs with their declarations
+./build.sh xml-doc-audit --compiler --against <original> <edited>
 ```
 
 `--docs` replaces the audit; run it as a separate command. `--against` reports `code-removed`
