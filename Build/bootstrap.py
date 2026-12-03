@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".artifacts" / "build"
 BINARY = CACHE / ("build.exe" if os.name == "nt" else "build")
-STAMP = CACHE / "inputs.sha256"
+STAMP = CACHE / ("inputs.sha256" if os.name == "nt" else "build.inputs.sha256")
 RETIRED = CACHE.parent / "build-retired"
 
 
