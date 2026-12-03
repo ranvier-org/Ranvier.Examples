@@ -13,6 +13,38 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".artifacts" / "build"
 BINARY = CACHE / ("build.exe" if os.name == "nt" else "build")
 STAMP = CACHE / "inputs.sha256"
+RETIRED = CACHE.parent / "build-retired"
+
+
+def install_binary(staging):
+    published = staging / ("Repository.Build.exe" if os.name == "nt" else "Repository.Build")
+    try:
+        published.replace(BINARY)
+    except PermissionError:
+        if os.name != "nt" or not BINARY.exists():
+            raise
+        # NTFS permits replacing the name of a mapped image when another link keeps
+        # its old file alive until the running process exits.
+        RETIRED.mkdir(exist_ok=True)
+        os.link(BINARY, RETIRED / (staging.name + ".exe"))
+        published.replace(BINARY)
+
+
+def clean_retired():
+    if not RETIRED.exists():
+        return
+    import msvcrt
+
+    with (CACHE / "publish.lock").open("a+b") as lock:
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return
+        for image in RETIRED.glob("tmp*.exe"):
+            try:
+                image.unlink(missing_ok=True)
+            except PermissionError:
+                pass  # Another process still has this image mapped.
 
 
 def input_stamp():
@@ -78,9 +110,15 @@ def ensure_binary():
                     continue
                 staged_stamp = Path(staging) / STAMP.name
                 staged_stamp.write_text(stamp, encoding="ascii")
-                STAMP.unlink(missing_ok=True)
-                published = "Repository.Build.exe" if os.name == "nt" else "Repository.Build"
-                (Path(staging) / published).replace(BINARY)
+                old_stamp = Path(staging) / "previous.sha256"
+                if STAMP.exists():
+                    STAMP.replace(old_stamp)
+                try:
+                    install_binary(Path(staging))
+                except OSError:
+                    if old_stamp.exists():
+                        old_stamp.replace(STAMP)
+                    raise
                 staged_stamp.replace(STAMP)
                 return
 
@@ -107,5 +145,8 @@ if __name__ == "__main__":
     # distinct from the public "build" subcommand while executing the cached binary.
     args = [str(CACHE / "Repository.Build"), *sys.argv[1:]]
     if os.name == "nt":
-        sys.exit(subprocess.call(args, executable=BINARY))
+        try:
+            sys.exit(subprocess.call(args, executable=BINARY))
+        finally:
+            clean_retired()
     os.execv(BINARY, args)
