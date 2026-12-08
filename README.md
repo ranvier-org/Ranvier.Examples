@@ -1,6 +1,6 @@
 # Ranvier.Examples
 
-Real workflows for [Ranvier issue #63](https://github.com/shayanhabibi/Ranvier/issues/63), created from the Partas `partas-fsharp` solution template.
+Real workflows for [Ranvier issue #63](https://github.com/ranvier-org/Ranvier.NET/issues/63), created from the Partas `partas-fsharp` solution template.
 
 - **Support workbench:** search a local HTTP ticket service, edit drafts, reconcile server versions, recover from disconnection, and keep saves alive after leaving the editor.
 - **File processing:** stream real files through SHA-256 with bounded concurrency, reactive keyed lists, cancellation, retry and throttled progress.
@@ -16,7 +16,7 @@ Install the .NET 10 SDK, Python 3 and the NativeAOT platform toolchain. Clone re
 build from the repository directory. Use `./build.cmd` on Windows or `./build.sh` on POSIX.
 
 ```shell
-git clone --recurse-submodules https://github.com/shayanhabibi/Ranvier.Examples.git
+git clone --recurse-submodules https://github.com/ranvier-org/Ranvier.Examples.NET.git
 cd Ranvier.Examples
 ./build.sh build
 ./build.sh test
