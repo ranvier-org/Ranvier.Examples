@@ -12,7 +12,7 @@ In particular, Ranvier's [threading documentation](repo:core/guide/threading.md)
 
 The expanded examples and Elmish addition passed their original builds, tests and console walkthroughs. At commit `8a96eed`, 78 tests passed. I reported those results with more confidence in interactive robustness than the coverage justified.
 
-The user then reported flakiness beyond the first interaction. A review using repeated desktop actions reproduced failures that the original tests missed. Commit [c746dea](https://github.com/shayanhabibi/Ranvier.Examples/commit/c746deab6a07e9aee2551364255617080eb8ddf4) corrected them and added 13 regression cases. The resulting 91-test suite and Linux CI passed.
+The user then reported flakiness beyond the first interaction. A review using repeated desktop actions reproduced failures that the original tests missed. Commit [c746dea](https://github.com/ranvier-org/Ranvier.Examples.NET/commit/c746deab6a07e9aee2551364255617080eb8ddf4) corrected them and added 13 regression cases. The resulting 91-test suite and Linux CI passed.
 
 The [correctness review](correctness-review.md) records the individual defects and fixes. Their effects included:
 
